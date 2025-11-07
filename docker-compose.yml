@@ -1,0 +1,172 @@
+version: '3.8'
+
+services:
+  # Nginx reverse proxy for load balancing and zero-downtime deployments
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    networks:
+      - appa-network
+    depends_on:
+      - appa-backend
+      - appa-admin
+      - appa-worker
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  appa-backend:
+    image: appa-backend:latest
+    build:
+      context: ./backend
+      target: production
+    restart: unless-stopped
+    # Use internal port only, exposed via nginx
+    expose:
+      - "7007"
+    networks:
+      - local
+      - appa-network
+    volumes:
+      - photo-storage:/app/uploads
+    environment:
+      # --- Configuration variables (Safe to commit) ---
+      - DB_NAME=appa_construction
+      - DB_HOST=pg_basic
+      - DB_PORT=5432
+      - GOOGLE_MAPS_MONTHLY_QUOTA=10000
+      - JWT_EXPIRES_IN=1d
+      - JWT_REFRESH_EXPIRES_IN=7d
+      - LOCATIONIQ_DAILY_QUOTA=5000
+      - LOG_LEVEL=info
+      - NODE_ENV=production
+      - PHOTO_URL_EXPIRATION_MINUTES=30
+      - PORT=7007
+      - REDIS_URL=redis://redisBinh:6379
+      - STORAGE_TYPE=local
+      - TELE_POLLING_MODE=false
+      - UPLOAD_DIR=/app/uploads
+      - RATE_LIMIT_WINDOW_MS=900000
+      - RATE_LIMIT_MAX_REQUESTS=100
+      - TELEGRAM_WEBHOOK_URL=https://api.appa.com.vn
+
+      # --- Sensitive variables & URLs (Provided by Portainer) ---
+      - ADMIN_URL=${ADMIN_URL}
+      - BACKEND_PUBLIC_URL=${BACKEND_PUBLIC_URL}
+      - BLOB_READ_WRITE_TOKEN=${BLOB_READ_WRITE_TOKEN}
+      - COOKIE_DOMAIN=${COOKIE_DOMAIN}
+      - DB_USERNAME=${DB_USERNAME}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - FIRST_DEPLOYMENT=${FIRST_DEPLOYMENT}
+      - FRONTEND_URL=${FRONTEND_URL}
+      - JWT_SECRET=${JWT_SECRET}
+      - LOCATIONIQ_API_KEY=${LOCATIONIQ_API_KEY}
+      - SESSION_SECRET=${SESSION_SECRET}
+      - TELEGRAM_BOT_TOKEN_FOR_THIS_APP=${TELEGRAM_BOT_TOKEN_FOR_THIS_APP}
+      - TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET}
+      - TELE_WEBHOOK_URL=${TELE_WEBHOOK_URL}
+      - URL_SIGNING_SECRET=${URL_SIGNING_SECRET}
+      - WORKER_URL=${WORKER_URL}
+      - ZALO_APP_ID=${ZALO_APP_ID}
+      - ZALO_APP_SECRET=${ZALO_APP_SECRET}
+      - ZALO_CALLBACK_URL=${ZALO_CALLBACK_URL}
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:7007/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    # Stop gracefully with 30 second timeout
+    stop_grace_period: 30s
+    deploy:
+      replicas: 2
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+
+  appa-admin:
+    image: appa-admin:latest
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.template
+      target: production
+      args:
+        - APP_NAME=admin
+        - VITE_API_URL=https://api.appa.com.vn
+        - VITE_OAUTH_API_URL=https://api.appa.com.vn
+    restart: unless-stopped
+    expose:
+      - "80"
+    networks:
+      - appa-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 10s
+    deploy:
+      replicas: 2
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+
+  appa-worker:
+    image: appa-worker:latest
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.template
+      target: production
+      args:
+        - APP_NAME=worker
+        - VITE_API_URL=https://api.appa.com.vn
+        - VITE_OAUTH_API_URL=https://api.appa.com.vn
+    restart: unless-stopped
+    expose:
+      - "80"
+    networks:
+      - appa-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 10s
+    deploy:
+      replicas: 2
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+
+networks:
+  local:
+    external: true
+  appa-network:
+    driver: bridge
+
+volumes:
+  photo-storage:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /var/lib/appa/uploads

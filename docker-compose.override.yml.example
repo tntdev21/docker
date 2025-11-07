@@ -1,0 +1,95 @@
+# Docker Compose Override Example for Local Development
+#
+# Copy this file to docker-compose.override.yml for local development:
+#   cp docker-compose.override.yml.example docker-compose.override.yml
+#
+# This file is automatically loaded by docker-compose and overrides
+# settings from docker-compose.yml
+#
+# Common use cases:
+# - Expose ports for debugging
+# - Mount local code for hot-reload
+# - Enable development mode
+# - Add development tools
+
+version: '3.8'
+
+services:
+  # Backend - Development overrides
+  appa-backend:
+    # Expose port directly for debugging
+    ports:
+      - "7007:7007"
+      - "9229:9229"  # Node.js debugger
+
+    # Mount source code for hot reload
+    # volumes:
+    #   - ./backend:/usr/src/app
+    #   - /usr/src/app/node_modules  # Prevent overwriting node_modules
+
+    # Use development target instead of production
+    # build:
+    #   target: development
+
+    # Override environment variables for development
+    environment:
+      - NODE_ENV=development
+      - LOG_LEVEL=debug
+
+    # Override command to enable debugging
+    # command: npm run dev -- --inspect=0.0.0.0:9229
+
+  # Admin - Development overrides
+  appa-admin:
+    # Expose port directly
+    ports:
+      - "7002:80"
+
+    # Mount source code for hot reload
+    # volumes:
+    #   - ./frontend/admin:/usr/src/app
+    #   - /usr/src/app/node_modules
+
+  # Worker - Development overrides
+  appa-worker:
+    # Expose port directly
+    ports:
+      - "7003:80"
+
+    # Mount source code for hot reload
+    # volumes:
+    #   - ./frontend/worker:/usr/src/app
+    #   - /usr/src/app/node_modules
+
+  # Nginx - Development overrides
+  nginx:
+    # Not needed in development if accessing services directly
+    # Uncomment to disable
+    # profiles:
+    #   - production
+
+  # Development database (PostgreSQL) - Optional
+  # Uncomment if you want a local database for development
+  # dev-postgres:
+  #   image: postgres:15-alpine
+  #   environment:
+  #     - POSTGRES_DB=appa_construction_dev
+  #     - POSTGRES_USER=dev_user
+  #     - POSTGRES_PASSWORD=dev_password
+  #   ports:
+  #     - "5432:5432"
+  #   volumes:
+  #     - dev-postgres-data:/var/lib/postgresql/data
+  #   networks:
+  #     - appa-network
+
+  # Development Redis - Optional
+  # dev-redis:
+  #   image: redis:7-alpine
+  #   ports:
+  #     - "6379:6379"
+  #   networks:
+  #     - appa-network
+
+# volumes:
+#   dev-postgres-data:
